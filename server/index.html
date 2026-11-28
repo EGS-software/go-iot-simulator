@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Sensor Monitoring Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-hover: #1e293b;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --temp: #f97316;
+      --humidity: #38bdf8;
+      --luminosity: #facc15;
+      --motion: #a855f7;
+      --ok: #22c55e;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-group h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .status-dot.offline {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+
+    /* Summary cards grid */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent, var(--border));
+    }
+
+    .card.temp { --accent: var(--temp); }
+    .card.humidity { --accent: var(--humidity); }
+    .card.luminosity { --accent: var(--luminosity); }
+    .card.motion { --accent: var(--motion); }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .sensor-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+    }
+
+    .card-value {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .card-value.detected {
+      color: var(--motion);
+    }
+
+    .card-value.clear {
+      color: var(--muted);
+    }
+
+    .card-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Chart & table panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 12px;
+    }
+
+    .panel-header h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .panel-header span {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .chart-wrapper {
+      position: relative;
+      height: 340px;
+      width: 100%;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr:hover {
+      background: var(--surface-hover);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 12px;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 14px;
+      }
+      .card-value {
+        font-size: 1.65rem;
+      }
+      .chart-wrapper {
+        height: 260px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>IoT Sensor Monitoring</h1>
+        <p>Real-time telemetry powered by Go &amp; SQLite</p>
+      </div>
+      <div class="status-pill">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="status-text">Connecting...</span>
+      </div>
+    </header>
+
+    <!-- Summary Cards -->
+    <section class="cards">
+      <article class="card temp">
+        <div class="card-header">
+          <span>Temperature</span>
+          <span class="sensor-tag">T010</span>
+        </div>
+        <div id="val-T010" class="card-value">--</div>
+        <div id="time-T010" class="card-meta">Waiting for data...</div>
+      </article>
+
+      <article class="card humidity">
+        <div class="card-header">
+          <span>Humidity</span>
+          <span class="sensor-tag">U010</span>
+        </div>
+        <div id="val-U010" class="card-value">--</div>
+        <div id="time-U010" class="card-meta">Waiting for data...</div>
+      </article>
+
+      <article class="card luminosity">
+        <div class="card-header">
+          <span>Luminosity</span>
+          <span class="sensor-tag">L010</span>
+        </div>
+        <div id="val-L010" class="card-value">--</div>
+        <div id="time-L010" class="card-meta">Waiting for data...</div>
+      </article>
+
+      <article class="card motion">
+        <div class="card-header">
+          <span>Motion</span>
+          <span class="sensor-tag">M010</span>
+        </div>
+        <div id="val-M010" class="card-value">--</div>
+        <div id="time-M010" class="card-meta">Waiting for data...</div>
+      </article>
+    </section>
+
+    <!-- Time-series Chart -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Readings History</h2>
+        <span>Click legend items to toggle sensors</span>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="sensorChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Latest Readings Table -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Latest Readings</h2>
+        <span id="reading-count">0 records</span>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Sensor</th>
+              <th>Value</th>
+              <th>Date / Time</th>
+            </tr>
+          </thead>
+          <tbody id="readings-tbody">
+            <tr>
+              <td colspan="3" class="empty-state">No sensor readings received yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SENSORS = {
+      T010: { name: "Temperature", unit: "°C", color: "#f97316" },
+      U010: { name: "Humidity",    unit: "%",  color: "#38bdf8" },
+      L010: { name: "Luminosity",  unit: "lx", color: "#facc15" },
+      M010: { name: "Motion",      unit: "",   color: "#a855f7" }
+    };
+
+    const POLL_INTERVAL_MS = 2000;
+
+    // Initialize Chart.js time-series line chart with dual Y axes.
+    const ctx = document.getElementById("sensorChart").getContext("2d");
+    const sensorChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Temperature (°C)",
+            data: [],
+            borderColor: SENSORS.T010.color,
+            backgroundColor: "rgba(249, 115, 22, 0.15)",
+            yAxisID: "y",
+            tension: 0.3,
+            spanGaps: true,
+            pointRadius: 2.5
+          },
+          {
+            label: "Humidity (%)",
+            data: [],
+            borderColor: SENSORS.U010.color,
+            backgroundColor: "rgba(56, 189, 248, 0.15)",
+            yAxisID: "y",
+            tension: 0.3,
+            spanGaps: true,
+            pointRadius: 2.5
+          },
+          {
+            label: "Luminosity (lx)",
+            data: [],
+            borderColor: SENSORS.L010.color,
+            backgroundColor: "rgba(250, 204, 21, 0.15)",
+            yAxisID: "yLum",
+            tension: 0.3,
+            spanGaps: true,
+            pointRadius: 2.5
+          },
+          {
+            label: "Motion (0/1)",
+            data: [],
+            borderColor: SENSORS.M010.color,
+            backgroundColor: "rgba(168, 85, 247, 0.18)",
+            yAxisID: "yMotion",
+            stepped: true,
+            spanGaps: true,
+            pointRadius: 3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {
+          mode: "index",
+          intersect: false
+        },
+        plugins: {
+          legend: {
+            labels: {
+              color: "#cbd5e1",
+              usePointStyle: true,
+              padding: 16
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: "#94a3b8", maxTicksLimit: 10 },
+            grid: { color: "rgba(148, 163, 184, 0.08)" }
+          },
+          y: {
+            type: "linear",
+            position: "left",
+            title: { display: true, text: "°C / %", color: "#94a3b8" },
+            ticks: { color: "#94a3b8" },
+            grid: { color: "rgba(148, 163, 184, 0.08)" }
+          },
+          yLum: {
+            type: "linear",
+            position: "right",
+            min: 0,
+            max: 1000,
+            title: { display: true, text: "Luminosity (lx)", color: "#facc15" },
+            ticks: { color: "#facc15" },
+            grid: { drawOnChartArea: false }
+          },
+          yMotion: {
+            type: "linear",
+            display: false,
+            min: -0.1,
+            max: 1.5
+          }
+        }
+      }
+    });
+
+    function formatValue(sensorId, value) {
+      if (sensorId === "M010") {
+        return Number(value) === 1 ? "Detected" : "No motion";
+      }
+      const meta = SENSORS[sensorId];
+      const formatted = Number(value).toFixed(1);
+      return meta && meta.unit ? `${formatted} ${meta.unit}` : formatted;
+    }
+
+    function formatDateTime(isoString) {
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return isoString;
+      return date.toLocaleString();
+    }
+
+    function formatTimeShort(isoString) {
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return isoString;
+      return date.toLocaleTimeString();
+    }
+
+    function updateCards(readings) {
+      // Readings arrive newest-first, so the first match per sensorId is the latest value.
+      const latestBySensor = {};
+      for (const item of readings) {
+        if (!latestBySensor[item.sensorId]) {
+          latestBySensor[item.sensorId] = item;
+        }
+      }
+
+      for (const sensorId of Object.keys(SENSORS)) {
+        const valEl = document.getElementById(`val-${sensorId}`);
+        const timeEl = document.getElementById(`time-${sensorId}`);
+        const latest = latestBySensor[sensorId];
+
+        if (!latest) continue;
+
+        valEl.textContent = formatValue(sensorId, latest.value);
+        timeEl.textContent = `Updated ${formatDateTime(latest.timestamp)}`;
+
+        if (sensorId === "M010") {
+          valEl.classList.toggle("detected", Number(latest.value) === 1);
+          valEl.classList.toggle("clear", Number(latest.value) !== 1);
+        }
+      }
+    }
+
+    function updateChart(readings) {
+      // Reverse to chronological order (oldest -> newest) for the time-series chart.
+      const chronological = [...readings].reverse();
+
+      const labels = [];
+      const tempData = [];
+      const humData = [];
+      const lumData = [];
+      const motData = [];
+
+      for (const item of chronological) {
+        labels.push(formatTimeShort(item.timestamp));
+        tempData.push(item.sensorId === "T010" ? item.value : null);
+        humData.push(item.sensorId === "U010" ? item.value : null);
+        lumData.push(item.sensorId === "L010" ? item.value : null);
+        motData.push(item.sensorId === "M010" ? item.value : null);
+      }
+
+      sensorChart.data.labels = labels;
+      sensorChart.data.datasets[0].data = tempData;
+      sensorChart.data.datasets[1].data = humData;
+      sensorChart.data.datasets[2].data = lumData;
+      sensorChart.data.datasets[3].data = motData;
+      sensorChart.update();
+    }
+
+    function updateTable(readings) {
+      const tbody = document.getElementById("readings-tbody");
+      const countEl = document.getElementById("reading-count");
+      countEl.textContent = `${readings.length} ${readings.length === 1 ? "record" : "records"}`;
+
+      if (readings.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="empty-state">No sensor readings received yet.</td></tr>';
+        return;
+      }
+
+      const rowsHtml = readings.map((item) => {
+        const meta = SENSORS[item.sensorId] || { name: item.sensorId, color: "#94a3b8" };
+        return `
+          <tr>
+            <td>
+              <span class="badge">
+                <span class="dot" style="background: ${meta.color}"></span>
+                ${meta.name} (${item.sensorId})
+              </span>
+            </td>
+            <td>${formatValue(item.sensorId, item.value)}</td>
+            <td>${formatDateTime(item.timestamp)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.innerHTML = rowsHtml;
+    }
+
+    function setConnectionStatus(online, message) {
+      const dot = document.getElementById("status-dot");
+      const text = document.getElementById("status-text");
+      dot.classList.toggle("offline", !online);
+      text.textContent = message;
+    }
+
+    async function fetchReadings() {
+      try {
+        const response = await fetch("/api/sensor/data");
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const readings = await response.json();
+        updateCards(readings);
+        updateChart(readings);
+        updateTable(readings);
+        setConnectionStatus(true, `Live · Last sync ${new Date().toLocaleTimeString()}`);
+      } catch (err) {
+        setConnectionStatus(false, `Disconnected (${err.message})`);
+      }
+    }
+
+    // Initial load + poll every 2 seconds.
+    fetchReadings();
+    setInterval(fetchReadings, POLL_INTERVAL_MS);
+  </script>
+</body>
+</html>
