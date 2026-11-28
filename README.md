@@ -140,6 +140,12 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 ```
 
+## Documentação
+
+- [Arquitetura do Sistema](docs/ARCHITECTURE.md) — fluxo de dados, modelo de concorrência e decisões arquiteturais (ADRs).
+- [Referência da API](docs/API.md) — endpoints, validações, códigos HTTP e exemplos de `curl`.
+- [Guia de Contribuição](CONTRIBUTING.md) — execução local, validação de código e passo a passo para adicionar novos sensores.
+
 ## Licença
 
 Consulte o arquivo [LICENSE](./LICENSE) para mais detalhes.
